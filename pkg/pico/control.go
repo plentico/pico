@@ -383,7 +383,7 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 				// condition is false are expected noise (e.g., .entries() on a non-array
 				// inside a guarded {if} block).
 				wasSuppressed := suppressJSErrors
-				if !isBoolAndTrue(evalJS(ifFullCondition, fence)) {
+				if !isConditionTrue(ifFullCondition, fence) {
 					suppressJSErrors = true
 				}
 				ifMarkup, newScopeStack := evalControlTree(ctrl.children, scopeStack, props, pScopeExp, fence, components, pattrEnabled, templateDir, ifFullCondition)
@@ -421,7 +421,7 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 
 						// Suppress expected JS errors in dead else-if branches during SSR.
 						wasSuppressed = suppressJSErrors
-						if !isBoolAndTrue(evalJS(fullCondition, fence)) {
+						if !isConditionTrue(fullCondition, fence) {
 							suppressJSErrors = true
 						}
 						elseIfMarkup, newScopeStack := evalControlTree(child.children, scopeStack, props, pScopeExp, fence, components, pattrEnabled, templateDir, fullCondition)
@@ -635,14 +635,15 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 			scopeStack = newScopeStack
 			markupBuilder.WriteString(markup)
 		} else if ctrl.isDynamicComp {
-			newProps := make(map[string]any)
+			evaluatedProps := make(map[string]any)
 			// Evaluate both regular and sync props
 			for prop_name, prop_value := range ctrl.dynamicCompProps.Regular {
-				newProps[prop_name] = evalComponentProp(props, prop_value, fence)
+				evaluatedProps[prop_name] = evalComponentProp(props, prop_value, fence)
 			}
 			for prop_name, prop_value := range ctrl.dynamicCompProps.Sync {
-				newProps[prop_name] = evalComponentProp(props, prop_value, fence)
+				evaluatedProps[prop_name] = evalComponentProp(props, prop_value, fence)
 			}
+			newProps := buildDynamicComponentProps(props, evaluatedProps)
 			compName, resolvedCompPath, resolved := resolveDynamicCompPath(ctrl.dynamicCompPath, fence, templateDir)
 			if !pattrEnabled {
 				// Legacy SSR-only behavior: render inline (fails if unresolvable).

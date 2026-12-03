@@ -485,3 +485,65 @@ let icons = ["battery", "drop"];
 		t.Fatalf("expected the registry's client binding, got:\n%s", markup)
 	}
 }
+
+func TestDynamicCompSSRConditionalScope(t *testing.T) {
+	tests := []struct {
+		name         string
+		contentTitle any
+		explicitProp string
+		wantText     string
+		wantHidden   bool
+	}{
+		{name: "content fields prop", contentTitle: "From content", wantText: "From content"},
+		{name: "explicit prop takes precedence", contentTitle: "From content", explicitProp: ` title={"From props"}`, wantText: "From props"},
+		{name: "false condition stays hidden", contentTitle: "", wantHidden: true},
+		{name: "missing condition stays hidden", wantHidden: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFixture(t, filepath.Join(dir, "section.pico"), `---
+prop title;
+---
+{if title}
+<h2 class="conditional-title">{title}</h2>
+{/if}
+`)
+			writeFixture(t, filepath.Join(dir, "page.pico"), `---
+prop content = {};
+---
+<html><head></head><body>
+<="./section.pico"`+tt.explicitProp+` />
+</body></html>
+`)
+			fields := map[string]any{}
+			if tt.contentTitle != nil {
+				fields["title"] = tt.contentTitle
+			}
+			props := map[string]any{"content": map[string]any{"fields": fields}}
+			markup, _, _ := RenderRoot(filepath.Join(dir, "page.pico"), props)
+
+			inlineEnd := strings.Index(markup, `<template p-comp-src=`)
+			if inlineEnd == -1 {
+				t.Fatalf("expected a component registry, got: %s", markup)
+			}
+			inline := markup[:inlineEnd]
+			if !strings.Contains(inline, `p-show="title"`) {
+				t.Fatalf("expected the client conditional binding, got: %s", inline)
+			}
+			if tt.wantHidden {
+				if !strings.Contains(inline, `style="display: none;"`) {
+					t.Fatalf("expected false SSR condition to stay hidden, got: %s", inline)
+				}
+				return
+			}
+			if strings.Contains(inline, `style="display: none;"`) {
+				t.Fatalf("expected resolved SSR condition to be visible, got: %s", inline)
+			}
+			if !strings.Contains(inline, ">"+tt.wantText+"</h2>") {
+				t.Fatalf("expected resolved prop text %q, got: %s", tt.wantText, inline)
+			}
+		})
+	}
+}

@@ -192,6 +192,32 @@ func registerCompCandidates(pathExpr string, templateDir string, props CompProps
 	}
 }
 
+// buildDynamicComponentProps supplies the content scopes used by Plenti's
+// dynamic page components, then overlays explicitly passed component props.
+func buildDynamicComponentProps(parentProps map[string]any, evaluatedProps map[string]any) map[string]any {
+	props := make(map[string]any, len(parentProps)+len(evaluatedProps))
+	for _, name := range []string{"content", "allContent"} {
+		if value, ok := parentProps[name]; ok {
+			props[name] = value
+		}
+	}
+	content := parentProps["content"]
+	if external, ok := content.(ExternalProp); ok {
+		content = external.Value
+	}
+	if content, ok := content.(map[string]any); ok {
+		if fields, ok := content["fields"].(map[string]any); ok {
+			for name, value := range fields {
+				props[name] = value
+			}
+		}
+	}
+	for name, value := range evaluatedProps {
+		props[name] = value
+	}
+	return props
+}
+
 // renderCompRegistry renders every registered dynamic component into an inert
 // <template p-comp-src="name"> entry for the client. Components that were never
 // SSR'd inline also contribute their style/script here (with CSS treeshaking

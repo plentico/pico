@@ -168,12 +168,16 @@ func evalScopeStack(scopeStack []scopeStackItem) (string, string) {
 	return styleBuilder.String(), scriptBuilder.String()
 }
 
+// isConditionTrue evaluates a template condition with JavaScript truthiness.
+func isConditionTrue(condition string, fence string) bool {
+	return isBoolAndTrue(evalJS("!!("+condition+")", fence))
+}
+
 // addPShowAttribute adds p-show attribute to all top-level HTML elements
 // and adds style="display: none;" if the condition evaluates to false during SSR
 func addPShowAttribute(htmlStr string, showCondition string, fence string, usePreScope bool, usePattr bool) (string, error) {
 	// Evaluate the condition during SSR
-	conditionResult := evalJS(showCondition, fence)
-	shouldShow := isBoolAndTrue(conditionResult)
+	shouldShow := isConditionTrue(showCondition, fence)
 
 	// Parse the HTML string
 	nodes, err := parseNoFix(htmlStr)
@@ -234,8 +238,7 @@ func addPShowAttribute(htmlStr string, showCondition string, fence string, usePr
 // This allows for accordion expands and other conditional styling beyond just p-show
 func addConditionalAttributes(htmlStr string, condition string, parsedIfCondition *ParsedIfCondition, fence string, usePreScope bool, usePattr bool) (string, error) {
 	// Evaluate the condition during SSR
-	conditionResult := evalJS(condition, fence)
-	shouldShow := isBoolAndTrue(conditionResult)
+	shouldShow := isConditionTrue(condition, fence)
 
 	// Parse the HTML string
 	nodes, err := parseNoFix(htmlStr)
