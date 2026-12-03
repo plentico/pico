@@ -52,7 +52,8 @@ func splitByPipe(s string) []string {
 	quoteChar := rune(0)
 	parenDepth := 0
 
-	for _, ch := range s {
+	chars := []rune(s)
+	for i, ch := range chars {
 		switch ch {
 		case '"', '\'':
 			if !inQuotes {
@@ -74,7 +75,8 @@ func splitByPipe(s string) []string {
 			}
 			current.WriteRune(ch)
 		case '|':
-			if !inQuotes && parenDepth == 0 {
+			logicalOR := (i > 0 && chars[i-1] == '|') || (i+1 < len(chars) && chars[i+1] == '|')
+			if !inQuotes && parenDepth == 0 && !logicalOR {
 				parts = append(parts, current.String())
 				current.Reset()
 			} else {

@@ -47,3 +47,33 @@ func TestHTMLModifierSSRPreservesMixedContentOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestHTMLLogicalORFallbackSSR(t *testing.T) {
+	tests := []struct {
+		name  string
+		title string
+		want  string
+	}{
+		{name: "uses supplied value", title: "Our services", want: "Our services"},
+		{name: "uses fallback for empty value", title: "", want: "Untitled"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "page.pico")
+			page := "---\nprop title;\n---\n<h2>{title || 'Untitled'}</h2>"
+			if err := os.WriteFile(path, []byte(page), 0644); err != nil {
+				t.Fatal(err)
+			}
+
+			markup, _, _ := RenderRoot(path, map[string]any{"title": tt.title})
+			if !strings.Contains(markup, "<h2") || !strings.Contains(markup, ">"+tt.want+"</h2>") {
+				t.Fatalf("logical OR fallback was not rendered: want %q in %s", tt.want, markup)
+			}
+			if !strings.Contains(markup, `p-text="title || &#39;Untitled&#39;"`) {
+				t.Fatalf("hydration expression was not preserved: %s", markup)
+			}
+		})
+	}
+}

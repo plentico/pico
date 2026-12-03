@@ -60,6 +60,30 @@ func TestParseExpression(t *testing.T) {
 			},
 		},
 		{
+			name:  "logical OR fallback",
+			input: "title || 'Untitled'",
+			expected: ParsedExpression{
+				Base: "title || 'Untitled'",
+			},
+		},
+		{
+			name:  "logical OR without spaces",
+			input: "title||'Untitled'",
+			expected: ParsedExpression{
+				Base: "title||'Untitled'",
+			},
+		},
+		{
+			name:  "logical OR with modifier",
+			input: "title || 'Untitled' | trim(20)",
+			expected: ParsedExpression{
+				Base: "title || 'Untitled'",
+				Modifiers: []Modifier{
+					{Name: "trim", Args: []string{"20"}},
+				},
+			},
+		},
+		{
 			name:  "html modifier with double quotes",
 			input: `text | html("a", "div")`,
 			expected: ParsedExpression{
