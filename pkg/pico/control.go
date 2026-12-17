@@ -614,6 +614,10 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 			}
 		} else if ctrl.isComp {
 			newProps := make(map[string]any)
+			// Spread objects are expanded in source order; explicit props override them.
+			for _, expression := range ctrl.compProps.Spread {
+				mergeSpreadProps(newProps, evalComponentProp(props, expression, fence))
+			}
 			// Evaluate both regular and sync props
 			for prop_name, prop_value := range ctrl.compProps.Regular {
 				newProps[prop_name] = evalComponentProp(props, prop_value, fence)
@@ -625,7 +629,7 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 			if err != nil {
 				log.Fatal(err)
 			}
-			markup, script, style, newScopeStack, newPScopeExp, newFence := Render(compPath, newProps, scopeStack, !pattrEnabled)
+			markup, script, style, newScopeStack, newPScopeExp, newFence := Render(compPath, newProps, scopeStack, !pattrEnabled, len(ctrl.compProps.Spread) > 0)
 			markup, scopedElements := scopeHTML(markup, ctrl.compProps, newPScopeExp, newFence, pattrEnabled)
 			newScopeStack = append(newScopeStack, scopeStackItem{
 				scopedElements: scopedElements,
@@ -636,6 +640,9 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 			markupBuilder.WriteString(markup)
 		} else if ctrl.isDynamicComp {
 			evaluatedProps := make(map[string]any)
+			for _, expression := range ctrl.dynamicCompProps.Spread {
+				mergeSpreadProps(evaluatedProps, evalComponentProp(props, expression, fence))
+			}
 			// Evaluate both regular and sync props
 			for prop_name, prop_value := range ctrl.dynamicCompProps.Regular {
 				evaluatedProps[prop_name] = evalComponentProp(props, prop_value, fence)
@@ -647,7 +654,7 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 			compName, resolvedCompPath, resolved := resolveDynamicCompPath(ctrl.dynamicCompPath, fence, templateDir)
 			if !pattrEnabled {
 				// Legacy SSR-only behavior: render inline (fails if unresolvable).
-				markup, script, style, newScopeStack, newPScopeExp, newFence := Render(resolvedCompPath, newProps, scopeStack, true)
+				markup, script, style, newScopeStack, newPScopeExp, newFence := Render(resolvedCompPath, newProps, scopeStack, true, len(ctrl.dynamicCompProps.Spread) > 0)
 				markup, scopedElements := scopeHTML(markup, ctrl.dynamicCompProps, newPScopeExp, newFence, pattrEnabled)
 				newScopeStack = append(newScopeStack, scopeStackItem{
 					scopedElements: scopedElements,
@@ -671,7 +678,7 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 				// markup stamped with p-comp-node, so the client adopts it during
 				// hydration instead of re-inflating from the registry.
 				registerDynamicComp(compName, resolvedCompPath, ctrl.dynamicCompProps, newProps, true)
-				markup, script, style, newScopeStack, newPScopeExp, newFence := Render(resolvedCompPath, newProps, scopeStack, false)
+				markup, script, style, newScopeStack, newPScopeExp, newFence := Render(resolvedCompPath, newProps, scopeStack, false, len(ctrl.dynamicCompProps.Spread) > 0)
 				// Seed scoping with the registry name so SSR markup and the
 				// p-comp-src registry source share deterministic scoped classes.
 				markup, scopedElements := scopeHTML(markup, ctrl.dynamicCompProps, newPScopeExp, newFence, pattrEnabled, compName)

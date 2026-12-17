@@ -407,8 +407,13 @@ let compPath = "./mycomp.html";
 
 <="./mycomp.html" {prop} />
 <='{compPath}' />
-<="./components/{comp.name}.html" fields={comp.fields} />
+<="./components/{comp.name}.html" {...comp?.fields} dark={false} />
 ```
+
+Use `prop name = defaultValue;` inside a component to provide a fallback when a
+spread or explicit prop is omitted. Spread objects are applied first, in source
+order, then explicit props override them. `null` and `undefined` spreads are
+ignored. Local prop defaults apply after spread props and explicit props.
 
 When Pattr is enabled (the default), dynamic components are SSR'd in a
 hydratable form:

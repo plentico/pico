@@ -115,9 +115,10 @@ func expandPropLists(fence string) string {
 	})
 }
 
-func setProps(fence string, props map[string]any) (string, string) {
+func setProps(fence string, props map[string]any, spreadProps ...bool) (string, string) {
 	fence = expandPropLists(fence)
 	pScopeExp := fence
+	hasSpreadProps := len(spreadProps) > 0 && spreadProps[0]
 
 	// The names and values are content. A name is matched literally, and each
 	// value goes in as a placeholder that is replaced only after the rewrites
@@ -133,7 +134,9 @@ func setProps(fence string, props map[string]any) (string, string) {
 			continue
 		}
 		reProp := regexp.MustCompile(fmt.Sprintf(`prop (%s)(\s?=\s?(.*?))?;`, regexp.QuoteMeta(name)))
-		pScopeExp = reProp.ReplaceAllLiteralString(pScopeExp, "")
+		if !hasSpreadProps {
+			pScopeExp = reProp.ReplaceAllLiteralString(pScopeExp, "")
+		}
 		placeholder := "\uE002" + strconv.Itoa(len(values)) + "\uE003"
 		if external, ok := value.(ExternalProp); ok {
 			externalName := "__pico_external_" + strconv.Itoa(len(externals))
@@ -147,7 +150,18 @@ func setProps(fence string, props map[string]any) (string, string) {
 
 	rePropDefaults := regexp.MustCompile(`prop\s([a-zA-Z_$]*)(\s?=\s?(.*?))?;`)
 	fence = rePropDefaults.ReplaceAllString(fence, "let $1$2;")
-	pScopeExp = rePropDefaults.ReplaceAllString(pScopeExp, "$1$2;")
+	if hasSpreadProps {
+		pScopeExp = rePropDefaults.ReplaceAllStringFunc(pScopeExp, func(declaration string) string {
+			match := rePropDefaults.FindStringSubmatch(declaration)
+			fallback := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(match[2]), "="))
+			if fallback == "" {
+				fallback = "undefined"
+			}
+			return fmt.Sprintf("%s = Object.prototype.hasOwnProperty.call(_p_target, '%s') ? %s : %s;", match[1], match[1], match[1], fallback)
+		})
+	} else {
+		pScopeExp = rePropDefaults.ReplaceAllString(pScopeExp, "$1$2;")
+	}
 
 	// Ensure the fence ends with a semicolon (if it doesn't already)
 	// This handles the case where the last statement omits the trailing semicolon
@@ -439,6 +453,12 @@ func getCompArgs(comp_decl string) CompProps {
 	for _, comp_arg := range comp_args {
 		comp_arg = strings.TrimSpace(comp_arg)
 
+		// Handle {...object} syntax for spread props
+		if strings.HasPrefix(comp_arg, "{...") && strings.HasSuffix(comp_arg, "}") {
+			compProps.Spread = append(compProps.Spread, strings.TrimSuffix(strings.TrimPrefix(comp_arg, "{..."), "}"))
+			continue
+		}
+
 		// Handle {*myVar} syntax for sync props
 		if strings.HasPrefix(comp_arg, "{*") && strings.HasSuffix(comp_arg, "}") {
 			prop_name := strings.Trim(strings.TrimPrefix(comp_arg, "{"), "*}")
@@ -560,8 +580,13 @@ func anyToString(value any) string {
 	}
 }
 
-func flattenCompArgs(m map[string]any) string {
-	parts := make([]string, 0, len(m))
+func flattenCompArgs(m map[string]any, spreads ...[]string) string {
+	parts := []string{}
+	for _, spreadGroup := range spreads {
+		for _, expression := range spreadGroup {
+			parts = append(parts, fmt.Sprintf("{...%s};", expression))
+		}
+	}
 	for k, v := range m {
 		value := v
 		if _, ok := v.(ExternalProp); ok {

@@ -574,3 +574,73 @@ prop content = {};
 		})
 	}
 }
+
+func TestDynamicCompSpreadPropsAndDefaults(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, filepath.Join(dir, "section.pico"), `---
+prop title = "Default title";
+prop paragraphs = [];
+prop subtitle = "Default subtitle";
+---
+<section>
+<h2>{title}</h2>
+<p>{subtitle}</p>
+<span>{paragraphs.length}</span>
+</section>
+`)
+	writeFixture(t, filepath.Join(dir, "page.pico"), `---
+prop component;
+prop missing;
+---
+<html><head></head><body>
+<="./section.pico" {...component?.fields} title={"Explicit title"} />
+<="./section.pico" {...missing?.fields} />
+</body></html>
+`)
+
+	markup, _, _ := RenderRoot(filepath.Join(dir, "page.pico"), map[string]any{
+		"component": map[string]any{"fields": map[string]any{
+			"title":      "Spread title",
+			"paragraphs": []any{"one", "two"},
+		}},
+	})
+	inline := markup[:strings.Index(markup, `<template p-comp-src=`)]
+	if !strings.Contains(inline, ">Explicit title</h2>") {
+		t.Fatalf("expected explicit props to override spread fields, got: %s", inline)
+	}
+	if !strings.Contains(inline, ">2</span>") {
+		t.Fatalf("expected spread array prop to render, got: %s", inline)
+	}
+	if !strings.Contains(inline, ">Default title</h2>") || !strings.Contains(inline, ">0</span>") {
+		t.Fatalf("expected omitted props to use component defaults, got: %s", inline)
+	}
+	if strings.Count(inline, ">Default subtitle</p>") != 2 {
+		t.Fatalf("expected omitted subtitle to use its default in both components, got: %s", inline)
+	}
+	if !strings.Contains(markup, `{...component?.fields};`) || !strings.Contains(markup, `{...missing?.fields};`) {
+		t.Fatalf("expected spreads to remain live in client scopes, got: %s", markup)
+	}
+	if !strings.Contains(markup, `Object.prototype.hasOwnProperty.call(_p_target, &#39;paragraphs&#39;) ? paragraphs : [];`) {
+		t.Fatalf("expected registry scopes to retain defaults supplied by the first spread, got: %s", markup)
+	}
+}
+
+func TestStaticCompSpreadProps(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, filepath.Join(dir, "section.pico"), `---
+prop title = "Default";
+---
+<h2>{title}</h2>
+`)
+	writeFixture(t, filepath.Join(dir, "page.pico"), `---
+import Section from "./section.pico";
+let fields = {title: "Spread"};
+---
+<Section {...fields} />
+`)
+
+	markup, _, _ := RenderRoot(filepath.Join(dir, "page.pico"), map[string]any{})
+	if !strings.Contains(markup, ">Spread</h2>") || !strings.Contains(markup, `p-scope="{...fields};`) {
+		t.Fatalf("expected static component spread in SSR and hydration, got: %s", markup)
+	}
+}

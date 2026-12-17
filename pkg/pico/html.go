@@ -217,10 +217,10 @@ func scopeHTML(markup string, props CompProps, pScopeExp string, fence string, u
 			}
 		}
 
-		if usePattr && node.Type == html.ElementNode && ((len(props.Regular) > 0 || len(props.Sync) > 0) || pScopeExp != "") {
+		if usePattr && node.Type == html.ElementNode && ((len(props.Regular) > 0 || len(props.Sync) > 0 || len(props.Spread) > 0) || pScopeExp != "") {
 			if node.Data != "html" {
-				// Add regular props to p-scope
-				regularScope := flattenCompArgs(props.Regular)
+				// Spread objects first, then explicit props, then local defaults.
+				regularScope := flattenCompArgs(props.Regular, props.Spread)
 				// Add sync props to p-scope:sync
 				syncScope := flattenCompArgs(props.Sync)
 

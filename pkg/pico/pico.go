@@ -22,6 +22,7 @@ type Component struct {
 type CompProps struct {
 	Regular map[string]any // Regular one-way props
 	Sync    map[string]any // Sync props for 2-way binding (use p-scope:sync)
+	Spread  []string       // Object expressions expanded before explicit props
 }
 
 // scopeStackItem holds scoped elements, style, and script for a component scope.
@@ -52,8 +53,10 @@ func Render(path string, props map[string]any, scopeStack []scopeStackItem, noPa
 	markup, fence, script, style := templateParts(path)
 	// Get list of imported components and remove imports from fence
 	fence, components := getComponents(path, fence)
-	// Set the prop to the value that's passed in
-	fence, pScopeExp := setProps(fence, props)
+	// Set the prop to the value that's passed in. Spread-based components retain
+	// all local prop fallbacks for client renders with different field sets.
+	hasSpreadProps := len(noPattr) > 1 && noPattr[1]
+	fence, pScopeExp := setProps(fence, props, hasSpreadProps)
 	// Build AST with {if} and {for} controls + text nodes
 	controlTree, err := buildControlTree(markup)
 	if err != nil {

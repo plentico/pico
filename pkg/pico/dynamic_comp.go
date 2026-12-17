@@ -197,6 +197,21 @@ func registerCompCandidates(pathExpr string, templateDir string, props CompProps
 	}
 }
 
+// mergeSpreadProps copies own fields from an evaluated object expression.
+// Null, undefined, and non-object values contribute no props, like object spread in JS.
+func mergeSpreadProps(props map[string]any, value any) {
+	if external, ok := value.(ExternalProp); ok {
+		value = external.Value
+	}
+	fields, ok := value.(map[string]any)
+	if !ok {
+		return
+	}
+	for name, fieldValue := range fields {
+		props[name] = fieldValue
+	}
+}
+
 // buildDynamicComponentProps supplies the content scopes used by Plenti's
 // dynamic page components, then overlays explicitly passed component props.
 func buildDynamicComponentProps(parentProps map[string]any, evaluatedProps map[string]any) map[string]any {
@@ -245,7 +260,7 @@ func renderCompRegistry(scopeStack []scopeStackItem, usePattr bool) (string, []s
 		// for best-effort candidates with mismatched props) — don't log twice.
 		wasSuppressed := suppressJSErrors
 		suppressJSErrors = true
-		markup, script, style, newScopeStack, newPScopeExp, newFence := Render(entry.path, entry.evaluatedProps, []scopeStackItem{}, !usePattr)
+		markup, script, style, newScopeStack, newPScopeExp, newFence := Render(entry.path, entry.evaluatedProps, []scopeStackItem{}, !usePattr, len(entry.compProps.Spread) > 0)
 		markup, scopedElements := scopeHTML(markup, entry.compProps, newPScopeExp, newFence, usePattr, entry.name)
 		suppressJSErrors = wasSuppressed
 		registryRenderMode = wasRegistryMode
