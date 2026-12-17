@@ -102,12 +102,28 @@ func stampCompNode(markup string, name string) string {
 	}
 	var buf strings.Builder
 	for _, node := range nodes {
-		if node.Type == html.ElementNode && !slices.ContainsFunc(node.Attr, func(a html.Attribute) bool {
-			return a.Key == "p-comp-node"
+		if node.Type != html.ElementNode {
+			if err := html.Render(&buf, node); err != nil {
+				log.Fatal(err)
+			}
+			continue
+		}
+		marker := -1
+		for i, attr := range node.Attr {
+			if attr.Key == "p-comp-node" {
+				marker = i
+				break
+			}
+		}
+		if marker >= 0 && node.Data == "template" && !slices.ContainsFunc(node.Attr, func(a html.Attribute) bool {
+			return a.Key == "p-for-key"
 		}) {
-			// Keep the innermost component's ownership marker. If an outer
-			// component overwrites it, the inner anchor cannot adopt its SSR
-			// output and hydrates a duplicate with the wrong scope.
+			// An unkeyed loop template belongs to the outer component even when
+			// it renders an inner dynamic component. SSR loop items have keys
+			// and retain their inner marker so their own anchors can adopt them.
+			node.Attr[marker].Val = name
+		} else if marker < 0 {
+			// Keep a real nested component root's innermost ownership marker.
 			node.Attr = append(node.Attr, html.Attribute{Key: "p-comp-node", Val: name})
 		}
 		if err := html.Render(&buf, node); err != nil {

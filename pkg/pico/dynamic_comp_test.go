@@ -417,6 +417,71 @@ prop content = {};
 	}
 }
 
+func TestStampCompNodeOwnsLoopTemplate(t *testing.T) {
+	markup := `<template p-for="component of components" p-comp-node="./inner.pico"><template p-comp="component.name"></template></template><template p-comp="component.name" p-for-key="s1:0" p-comp-node="./inner.pico"></template><section p-comp-node="./inner.pico">Content</section>`
+	got := stampCompNode(markup, "./outer.pico")
+	for _, expected := range []string{
+		`<template p-for="component of components" p-comp-node="./outer.pico">`,
+		`<template p-comp="component.name" p-for-key="s1:0" p-comp-node="./inner.pico"></template>`,
+		`<section p-comp-node="./inner.pico">Content</section>`,
+	} {
+		if !strings.Contains(got, expected) {
+			t.Errorf("Expected markup to contain %q, got: %s", expected, got)
+		}
+	}
+}
+
+func TestDynamicCompNestedLoopItemsKeepTheirOwnContent(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, filepath.Join(dir, "components", "raw_html.pico"), `---
+prop content;
+---
+<span>{content | html}</span>
+`)
+	writeFixture(t, filepath.Join(dir, "components", "split.pico"), `---
+import RawHtml from "./raw_html.pico";
+prop sections = [];
+---
+{for let section of sections}
+<section>
+<h2>{section.title}</h2>
+{for let paragraph of section.paragraphs}<p><RawHtml content={paragraph} /></p>{/for}
+</section>
+{/for}
+`)
+	writeFixture(t, filepath.Join(dir, "page.pico"), `---
+prop components = [];
+---
+<!DOCTYPE html><html><head></head><body>
+{for let component of components}<="./components/{component.name}.pico" {...component.fields} />{/for}
+</body></html>
+`)
+	markup, _, _ := RenderRoot(filepath.Join(dir, "page.pico"), map[string]any{
+		"components": []any{map[string]any{"name": "split", "fields": map[string]any{
+			"sections": []any{
+				map[string]any{"title": "First", "paragraphs": []any{"First one", "First two"}},
+				map[string]any{"title": "Second", "paragraphs": []any{"Second one", "Second two"}},
+			},
+		}}},
+	})
+	ssr := strings.SplitN(markup, `<template p-comp-src=`, 2)[0]
+	first := strings.Index(ssr, ">First</h2>")
+	second := strings.LastIndex(ssr, ">Second</h2>")
+	if first == -1 || second == -1 || second <= first {
+		t.Fatalf("Expected consecutive SSR sections, got: %s", ssr)
+	}
+	for heading, body := range map[string]string{"First": ssr[first:second], "Second": ssr[second:]} {
+		for _, suffix := range []string{"one", "two"} {
+			own := ">" + heading + " " + suffix + "</span>"
+			otherHeading := map[string]string{"First": "Second", "Second": "First"}[heading]
+			other := ">" + otherHeading + " " + suffix + "</span>"
+			if !strings.Contains(body, own) || strings.Contains(body, other) {
+				t.Errorf("Expected %s section to contain only its own paragraphs, got: %s", heading, body)
+			}
+		}
+	}
+}
+
 func TestDynamicCompSSRStyleClassParity(t *testing.T) {
 	dir := t.TempDir()
 	writeFixture(t, filepath.Join(dir, "thing.pico"), `---
@@ -572,6 +637,51 @@ prop content = {};
 				t.Fatalf("expected resolved prop text %q, got: %s", tt.wantText, inline)
 			}
 		})
+	}
+}
+
+func TestDynamicCompSpreadPropsInExternalLoop(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, filepath.Join(dir, "raw.pico"), `---
+prop content;
+---
+<span>{content | html}</span>
+`)
+	writeFixture(t, filepath.Join(dir, "section.pico"), `---
+import RawHtml from "./raw.pico";
+prop title = "Default title";
+prop paragraphs = [];
+prop subtitle = "Default subtitle";
+---
+<section>
+<h2>{title}</h2>
+<p>{subtitle}</p>
+{for let paragraph of paragraphs}<p><RawHtml content={paragraph} /></p>{/for}
+<span>{paragraphs.length}</span>
+</section>
+`)
+	writeFixture(t, filepath.Join(dir, "page.pico"), `---
+prop content;
+---
+<html><head></head><body>
+{if content.fields.components}
+{for let component of content.fields.components}
+<="./section.pico" {...component?.fields} />
+{/for}
+{/if}
+</body></html>
+`)
+	markup, _, _ := RenderRoot(filepath.Join(dir, "page.pico"), map[string]any{
+		"content": map[string]any{"fields": map[string]any{"components": []any{
+			map[string]any{"fields": map[string]any{"title": "First", "paragraphs": []any{"one", "two"}}},
+			map[string]any{"fields": map[string]any{"title": "Second", "paragraphs": []any{"three"}}},
+		}}},
+	})
+	inline := markup[:strings.Index(markup, `<template p-comp-src=`)]
+	for _, title := range []string{"First", "Second"} {
+		if count := strings.Count(inline, ">"+title+"</h2>"); count != 1 {
+			t.Errorf("expected one SSR %s section, got %d: %s", title, count, inline)
+		}
 	}
 }
 
