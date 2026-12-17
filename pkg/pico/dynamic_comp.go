@@ -102,7 +102,12 @@ func stampCompNode(markup string, name string) string {
 	}
 	var buf strings.Builder
 	for _, node := range nodes {
-		if node.Type == html.ElementNode {
+		if node.Type == html.ElementNode && !slices.ContainsFunc(node.Attr, func(a html.Attribute) bool {
+			return a.Key == "p-comp-node"
+		}) {
+			// Keep the innermost component's ownership marker. If an outer
+			// component overwrites it, the inner anchor cannot adopt its SSR
+			// output and hydrates a duplicate with the wrong scope.
 			node.Attr = append(node.Attr, html.Attribute{Key: "p-comp-node", Val: name})
 		}
 		if err := html.Render(&buf, node); err != nil {

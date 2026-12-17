@@ -111,6 +111,33 @@ let heroFields = {title: "Welcome"};
 	}
 }
 
+func TestNestedDynamicCompPreservesInnerSSRMarker(t *testing.T) {
+	dir := t.TempDir()
+	writeCompFixtures(t, dir)
+	writeFixture(t, filepath.Join(dir, "wrapper.pico"), `---
+prop comps = [];
+---
+{for let comp of comps}
+<="./components/{comp.name}.pico" fields={comp.fields} />
+{/for}
+`)
+	writeFixture(t, filepath.Join(dir, "page.pico"), `---
+let comps = [{name: "hero", fields: {title: "Welcome"}}];
+---
+<html><head></head><body><="./wrapper.pico" comps={comps} /></body></html>
+`)
+
+	markup, _, _ := RenderRoot(filepath.Join(dir, "page.pico"), map[string]any{})
+	inline := markup[:strings.Index(markup, `<template p-comp-src=`)]
+	section := regexp.MustCompile(`<section[^>]*class="hero[^"]*"[^>]*>`).FindString(inline)
+	if !strings.Contains(section, `p-comp-node="./components/hero.pico"`) {
+		t.Fatalf("expected the inner dynamic component to retain its SSR marker, got %s in %s", section, inline)
+	}
+	if strings.Contains(section, `p-comp-node="./wrapper.pico"`) {
+		t.Fatalf("outer component overwrote the inner SSR marker: %s", section)
+	}
+}
+
 func TestDynamicCompInLoop(t *testing.T) {
 	loopScopeCounter = 0
 	dir := t.TempDir()
