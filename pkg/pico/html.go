@@ -269,7 +269,8 @@ func traverse(node *html.Node, scopedElements []scopedElement, fence string, use
 						}
 					}
 				}
-				if usePattr {
+				if usePattr || strings.Contains(node.Data, "|") {
+					// Modifiers affect SSR even when Pattr hydration is disabled.
 					// Check if this is a simple expression or one with modifiers
 					expr := node.Data
 					// Extract the expression between braces
@@ -280,12 +281,14 @@ func traverse(node *html.Node, scopedElements []scopedElement, fence string, use
 						// Check if expression contains pipe (modifier syntax)
 						if strings.Contains(innerExpr, "|") {
 							// Process with modifiers
-							attrKey, attrValue := ProcessExpression(innerExpr)
-							attr := html.Attribute{
-								Key: attrKey,
-								Val: attrValue,
+							if usePattr {
+								attrKey, attrValue := ProcessExpression(innerExpr)
+								attr := html.Attribute{
+									Key: attrKey,
+									Val: attrValue,
+								}
+								node.Parent.Attr = append(node.Parent.Attr, attr)
 							}
-							node.Parent.Attr = append(node.Parent.Attr, attr)
 							// Evaluate for SSR
 							parsed := ParseExpression(innerExpr[1 : len(innerExpr)-1])
 							evaluated := fmt.Sprintf("%v", evalJS(parsed.Base, fence))

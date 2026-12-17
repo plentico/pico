@@ -48,6 +48,26 @@ func TestHTMLModifierSSRPreservesMixedContentOrder(t *testing.T) {
 	}
 }
 
+func TestHTMLModifierSSRWithoutPattr(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "page.pico")
+	page := "---\nprop content;\n---\n<div>{content | html}</div>"
+	if err := os.WriteFile(path, []byte(page), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	markup, _, _ := RenderRoot(path, map[string]any{
+		"content": `Read <a href="/about">about us</a>.`,
+	}, true)
+	if !strings.Contains(markup, `Read <a href="/about"`) ||
+		!strings.Contains(markup, `>about us</a>.`) {
+		t.Fatalf("HTML modifier was not rendered without Pattr: %s", markup)
+	}
+	if strings.Contains(markup, "p-html") {
+		t.Fatalf("HTML modifier emitted a Pattr attribute when Pattr was disabled: %s", markup)
+	}
+}
+
 func TestHTMLLogicalORFallbackSSR(t *testing.T) {
 	tests := []struct {
 		name  string
