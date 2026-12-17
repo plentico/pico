@@ -474,6 +474,7 @@ func traverse(node *html.Node, scopedElements []scopedElement, fence string, use
 									classes = append(classes, pClassNames...)
 									// Evaluate dynamic class and add scoped class to static attribute
 									evaluated := evalAllBrackets(attr.Val, fence)
+									node.Attr = append(node.Attr, html.Attribute{Key: "p-class-ssr", Val: evaluated})
 									node.Attr[i].Val = strings.TrimSpace(evaluated + " " + scopedClass)
 								} else {
 									node.Attr = append(node.Attr, html.Attribute{
@@ -624,6 +625,13 @@ func processLoopNode(node *html.Node, loopFence string, usePattr bool) {
 									Key: "p-class",
 									Val: "`" + strings.ReplaceAll(strings.ReplaceAll(attr.Val, "{", "${"), "\"", "'") + "`",
 								})
+								// Snapshot the directive's SSR value separately from static
+								// and scoped classes so hydration can discard stale variants.
+								node.Attr = append(node.Attr, html.Attribute{
+									Key: "p-class-ssr",
+									Val: evalAllBracketsForHydration(attr.Val, loopFence),
+								})
+
 							} else {
 								node.Attr = append(node.Attr, html.Attribute{
 									Key: "p-attr:" + attr.Key,

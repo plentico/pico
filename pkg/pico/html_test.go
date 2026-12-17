@@ -2,6 +2,8 @@ package pico
 
 import (
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -131,6 +133,43 @@ let myVar = "hello";
 	// Should still have SSR value
 	if !strings.Contains(rendered, `value="hello"`) {
 		t.Errorf("Expected SSR value='hello' even without pattr, got:\n%s", rendered)
+	}
+}
+
+func TestDynamicClassRecordsSSRValueForHydration(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "page.pico")
+	writeFixture(t, page, `---
+let blocks = [{name: "First", density: "compact"}, {name: "Second", density: "expanded"}];
+---
+{for let block in blocks}<article><h2>{block.name}</h2><div class="panel {block.density}"></div></article>{/for}`)
+
+	markup, _, _ := RenderRoot(page, map[string]any{})
+	matches := regexp.MustCompile(`p-class-ssr="([^"]*)"`).FindAllStringSubmatch(markup, -1)
+	if len(matches) != 3 {
+		t.Fatalf("expected an SSR class snapshot in the template and both loop items, got:\n%s", markup)
+	}
+	if matches[0][1] != "panel compact" || matches[1][1] != "panel compact" || matches[2][1] != "panel expanded" {
+		t.Fatalf("SSR class snapshots do not match the rendered variants: %v", matches)
+	}
+}
+
+func TestDynamicClassRecordsSSRValueOutsideLoops(t *testing.T) {
+	dir := t.TempDir()
+	component := filepath.Join(dir, "component.pico")
+	writeFixture(t, component, `---
+let variant = "light";
+let layout = "article";
+---
+<section class="content-section section-{variant}"><div class="container {layout === 'article' ? 'article-grid' : 'narrow'}"></div></section>`)
+
+	markup, _, _ := RenderRoot(component, map[string]any{})
+	matches := regexp.MustCompile(`p-class-ssr="([^"]*)"`).FindAllStringSubmatch(markup, -1)
+	if len(matches) != 2 {
+		t.Fatalf("expected both dynamic classes to carry snapshots, got:\n%s", markup)
+	}
+	if matches[0][1] != "content-section section-light" || matches[1][1] != "container article-grid" {
+		t.Fatalf("unexpected dynamic class snapshots: %v", matches)
 	}
 }
 
