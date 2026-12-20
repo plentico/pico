@@ -257,6 +257,29 @@ func scopeHTML(markup string, props CompProps, pScopeExp string, fence string, u
 	return markupBuilder.String(), scopedElements
 }
 
+func evalExpressionModifiers(expression string, fence string) (string, bool) {
+	parsed := ParseExpression(expression)
+	evaluated := fmt.Sprintf("%v", evalJS(parsed.Base, fence))
+	isHTML := false
+	var allowedTags []string
+	for _, mod := range parsed.Modifiers {
+		if mod.Name == "html" {
+			isHTML = true
+			allowedTags = mod.Args
+			break
+		}
+		if mod.Name == "trim" && len(mod.Args) > 0 {
+			if maxLen, err := strconv.Atoi(mod.Args[0]); err == nil {
+				evaluated = trimHTML(evaluated, maxLen)
+			}
+		}
+	}
+	if isHTML && len(allowedTags) > 0 {
+		evaluated = sanitizeHTML(evaluated, allowedTags)
+	}
+	return evaluated, isHTML
+}
+
 func traverse(node *html.Node, scopedElements []scopedElement, fence string, usePattr bool, scopeSeed ...string) (*html.Node, []scopedElement) {
 	var traverseFunc func(*html.Node)
 	traverseFunc = func(node *html.Node) {
@@ -290,28 +313,7 @@ func traverse(node *html.Node, scopedElements []scopedElement, fence string, use
 								node.Parent.Attr = append(node.Parent.Attr, attr)
 							}
 							// Evaluate for SSR
-							parsed := ParseExpression(innerExpr[1 : len(innerExpr)-1])
-							evaluated := fmt.Sprintf("%v", evalJS(parsed.Base, fence))
-							isHTML := false
-							var allowedTags []string
-							for _, mod := range parsed.Modifiers {
-								// Check if using html modifier and get allowed tags
-								if mod.Name == "html" {
-									isHTML = true
-									allowedTags = mod.Args
-									break
-								}
-								// Apply trim if specified
-								if mod.Name == "trim" && len(mod.Args) > 0 {
-									if maxLen, err := strconv.Atoi(mod.Args[0]); err == nil {
-										evaluated = trimHTML(evaluated, maxLen)
-									}
-								}
-							}
-							// Sanitize HTML to only allow specified tags
-							if isHTML && len(allowedTags) > 0 {
-								evaluated = sanitizeHTML(evaluated, allowedTags)
-							}
+							evaluated, isHTML := evalExpressionModifiers(innerExpr[1:len(innerExpr)-1], fence)
 							if isHTML {
 								// Parse evaluated HTML and insert as nodes
 								htmlNodes, err := parseNoFix(evaluated)
@@ -547,6 +549,36 @@ func processLoopNode(node *html.Node, loopFence string, usePattr bool) {
 			if p := node.Parent; p != nil && p.Data == "script" {
 				for _, attr := range p.Attr {
 					if attr.Key == "type" && attr.Val == "application/json" {
+						return
+					}
+				}
+			}
+			startIdx := strings.Index(node.Data, "{")
+			if startIdx != -1 {
+				if endIdx := matchingExpressionBrace(node.Data, startIdx); endIdx != -1 {
+					innerExpr := node.Data[startIdx : endIdx+1]
+					if parsed := ParseExpression(innerExpr[1 : len(innerExpr)-1]); len(parsed.Modifiers) > 0 {
+						if usePattr {
+							attrKey, attrValue := ProcessExpression(innerExpr)
+							node.Parent.Attr = append(node.Parent.Attr, html.Attribute{Key: attrKey, Val: attrValue})
+						}
+						evaluated, isHTML := evalExpressionModifiers(innerExpr[1:len(innerExpr)-1], loopFence)
+						if isHTML {
+							htmlNodes, err := parseNoFix(evaluated)
+							if err == nil && len(htmlNodes) > 0 {
+								afterText := node.Data[endIdx+1:]
+								node.Data = node.Data[:startIdx]
+								nextSibling := node.NextSibling
+								for _, n := range htmlNodes {
+									node.Parent.InsertBefore(n, nextSibling)
+								}
+								if afterText != "" {
+									node.Parent.InsertBefore(&html.Node{Type: html.TextNode, Data: afterText}, nextSibling)
+								}
+								return
+							}
+						}
+						node.Data = node.Data[:startIdx] + evaluated + node.Data[endIdx+1:]
 						return
 					}
 				}

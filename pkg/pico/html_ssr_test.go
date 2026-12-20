@@ -68,6 +68,36 @@ func TestHTMLModifierSSRWithoutPattr(t *testing.T) {
 	}
 }
 
+func TestExpressionModifiersSSRInsideLoop(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "page.pico")
+	page := `---
+prop sections;
+---
+{for let section of sections}<div class="paragraphs">{section.paragraphs | html("p", "a", "br")}</div><p>{section.summary | trim(8)}</p>{/for}`
+	if err := os.WriteFile(path, []byte(page), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	markup, _, _ := RenderRoot(path, map[string]any{
+		"sections": []map[string]any{{
+			"paragraphs": `<p>Read <a href="/about">about us</a>.<br><em>Remove this emphasis.</em></p>`,
+			"summary":    "A long summary",
+		}},
+	})
+	if !strings.Contains(markup, `Read <a href="/about"`) || !strings.Contains(markup, "<br") ||
+		strings.Contains(markup, "<em>") || !strings.Contains(markup, "Remove this emphasis.") {
+		t.Fatalf("HTML modifier or allow list was not applied inside loop: %s", markup)
+	}
+	if !strings.Contains(markup, "A long s...") {
+		t.Fatalf("trim modifier was not applied inside loop: %s", markup)
+	}
+	if !strings.Contains(markup, `p-html:allow.p.a.br="section.paragraphs"`) ||
+		!strings.Contains(markup, `p-text:trim.8="section.summary"`) {
+		t.Fatalf("Loop modifier hydration attributes were not preserved: %s", markup)
+	}
+}
+
 func TestHTMLLogicalORFallbackSSR(t *testing.T) {
 	tests := []struct {
 		name  string
