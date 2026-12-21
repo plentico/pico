@@ -186,7 +186,6 @@ func registerCompCandidates(pathExpr string, templateDir string, props CompProps
 		return
 	}
 
-	registered := 0
 	for _, entry := range entries {
 		fileName := entry.Name()
 		if entry.IsDir() || !strings.HasPrefix(fileName, filePrefix) {
@@ -206,10 +205,6 @@ func registerCompCandidates(pathExpr string, templateDir string, props CompProps
 		}
 		key := staticPrefix + strings.TrimPrefix(fileName, filePrefix)
 		registerDynamicComp(key, candidatePath, props, evaluatedProps, false)
-		registered++
-	}
-	if registered > 0 {
-		log.Printf("Dynamic comp path \"%s\" is not resolvable at build time; registered %d candidate(s) from %s for client-side rendering", pathExpr, registered, dir)
 	}
 }
 
