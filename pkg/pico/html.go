@@ -483,7 +483,21 @@ func traverse(node *html.Node, scopedElements []scopedElement, fence string, use
 										Key: "p-attr:" + attr.Key,
 										Val: pattrAttributeExpression(attr.Val),
 									})
-									node.Attr[i].Val = evalAllBracketsForHydration(attr.Val, fence)
+									if isBoolean, truthy := booleanAttributeState(attr, fence); isBoolean {
+										if truthy {
+											node.Attr[i].Val = ""
+										} else {
+											attrsToRemove = append(attrsToRemove, i)
+										}
+									} else {
+										node.Attr[i].Val = evalAllBracketsForHydration(attr.Val, fence)
+									}
+								}
+							} else if isBoolean, truthy := booleanAttributeState(attr, fence); isBoolean {
+								if truthy {
+									node.Attr[i].Val = ""
+								} else {
+									attrsToRemove = append(attrsToRemove, i)
 								}
 							} else {
 								node.Attr[i].Val = evalAllBrackets(attr.Val, fence)
@@ -671,7 +685,15 @@ func processLoopNode(node *html.Node, loopFence string, usePattr bool) {
 								})
 							}
 						}
-						node.Attr[i].Val = evalAllBracketsForHydration(attr.Val, loopFence)
+						if isBoolean, truthy := booleanAttributeState(attr, loopFence); isBoolean {
+							if truthy {
+								node.Attr[i].Val = ""
+							} else {
+								attrsToRemove = append(attrsToRemove, i)
+							}
+						} else {
+							node.Attr[i].Val = evalAllBracketsForHydration(attr.Val, loopFence)
+						}
 					}
 				}
 			}
