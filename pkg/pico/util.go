@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log"
+	"math"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/dop251/goja"
+	"golang.org/x/net/html"
 )
 
 // currentTemplatePath tracks which template file is being rendered,
@@ -275,6 +277,51 @@ func pattrAttributeExpression(value string) string {
 		return value[1 : len(value)-1]
 	}
 	return "`" + strings.ReplaceAll(strings.ReplaceAll(value, "{", "${"), "\"", "'") + "`"
+}
+
+// booleanAttributes are the HTML attributes that count as on whenever they are
+// present, whatever their value.
+var booleanAttributes = map[string]bool{
+	"allowfullscreen": true, "async": true, "autofocus": true, "autoplay": true,
+	"checked": true, "controls": true, "default": true, "defer": true,
+	"disabled": true, "formnovalidate": true, "hidden": true, "inert": true, "ismap": true,
+	"itemscope": true, "loop": true, "multiple": true, "muted": true,
+	"nomodule": true, "novalidate": true, "open": true, "playsinline": true,
+	"readonly": true, "required": true, "reversed": true, "selected": true,
+}
+
+// booleanAttributeState reports whether attr is a boolean attribute set from a
+// single {expression} and, if so, whether that expression is truthy. A falsy
+// value leaves the attribute out of the rendered HTML; a truthy one writes the
+// bare name.
+func booleanAttributeState(attr html.Attribute, fence string) (isBoolean, truthy bool) {
+	if !booleanAttributes[strings.ToLower(attr.Key)] {
+		return false, false
+	}
+	val := strings.TrimSpace(attr.Val)
+	if !strings.HasPrefix(val, "{") || matchingExpressionBrace(val, 0) != len(val)-1 {
+		return false, false
+	}
+	return true, isTruthy(evalJS(val[1:len(val)-1], fence))
+}
+
+// isTruthy follows JavaScript truthiness.
+func isTruthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != ""
+	case int:
+		return x != 0
+	case int64:
+		return x != 0
+	case float64:
+		return x != 0 && !math.IsNaN(x)
+	}
+	return true
 }
 
 func evalAllBrackets(str string, fence string) string {

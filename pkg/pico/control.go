@@ -602,11 +602,7 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 						}
 
 						markup, newScopeStack := evalControlTree(ctrl.children, scopeStack, newProps, pScopeExp, loopFence, components, pattrEnabled, templateDir)
-						if pattrEnabled {
-							markup = processLoopIteration(markup, loopFence, ctrl.forVar, item, currentScopeId, idx, pattrEnabled)
-						} else {
-							markup = evalAllBrackets(markup, loopFence)
-						}
+						markup = processLoopIteration(markup, loopFence, ctrl.forVar, item, currentScopeId, idx, pattrEnabled)
 						markupBuilder.WriteString(markup)
 						scopeStack = newScopeStack
 					}
