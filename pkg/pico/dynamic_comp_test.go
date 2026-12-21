@@ -217,6 +217,35 @@ let comps = [
 	}
 }
 
+func TestDynamicCompInLoopRegistersUnusedCandidates(t *testing.T) {
+	dir := t.TempDir()
+	writeCompFixtures(t, dir)
+	writeFixture(t, filepath.Join(dir, "components", "unused.pico"), `---
+prop fields = {};
+---
+<aside class="unused">{fields.title}</aside>
+`)
+	writeFixture(t, filepath.Join(dir, "page.pico"), `---
+let comps = [{name: "hero", fields: {title: "Welcome", items: []}}];
+---
+
+<html><body>
+{for let comp of comps}
+	<="./components/{comp.name}.pico" fields={comp.fields} />
+{/for}
+</body></html>
+`)
+
+	markup, _, _ := RenderRoot(filepath.Join(dir, "page.pico"), map[string]any{})
+
+	if strings.Contains(markup, `p-comp-node="./components/unused.pico"`) {
+		t.Fatalf("Unused candidate should not be rendered inline: %s", markup)
+	}
+	if !strings.Contains(markup, `<template p-comp-src="./components/unused.pico">`) {
+		t.Fatalf("Expected an unused component to be available for client insertion: %s", markup)
+	}
+}
+
 func TestDynamicCompUnresolvable(t *testing.T) {
 	dir := t.TempDir()
 	writeCompFixtures(t, dir)

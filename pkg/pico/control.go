@@ -669,6 +669,9 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 				// content from the registry (per loop item, if applicable).
 				if resolved {
 					registerDynamicComp(compName, resolvedCompPath, ctrl.dynamicCompProps, newProps, false)
+					if strings.Contains(ctrl.dynamicCompPath, "{") {
+						registerCompCandidates(ctrl.dynamicCompPath, templateDir, ctrl.dynamicCompProps, newProps)
+					}
 				} else {
 					registerCompCandidates(ctrl.dynamicCompPath, templateDir, ctrl.dynamicCompProps, newProps)
 				}
@@ -678,6 +681,9 @@ func evalControlTree(controlTree []control, scopeStack []scopeStackItem, props m
 				// markup stamped with p-comp-node, so the client adopts it during
 				// hydration instead of re-inflating from the registry.
 				registerDynamicComp(compName, resolvedCompPath, ctrl.dynamicCompProps, newProps, true)
+				if strings.Contains(ctrl.dynamicCompPath, "{") {
+					registerCompCandidates(ctrl.dynamicCompPath, templateDir, ctrl.dynamicCompProps, newProps)
+				}
 				markup, script, style, newScopeStack, newPScopeExp, newFence := Render(resolvedCompPath, newProps, scopeStack, false, len(ctrl.dynamicCompProps.Spread) > 0)
 				// Seed scoping with the registry name so SSR markup and the
 				// p-comp-src registry source share deterministic scoped classes.
